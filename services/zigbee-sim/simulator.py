@@ -8,7 +8,7 @@ import uvicorn
 from zcl_model import ZigbeeNode
 
 MQTT_HOST = os.getenv("MQTT_HOST", "mosquitto")
-MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_PORT = int(os.getenv("MQTT_PORT", "8883"))
 MQTT_USER = os.getenv("MQTT_USER", "zigbee_coord")
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
 CONTROL_PORT = int(os.getenv("CONTROL_PORT", "8092"))
@@ -56,6 +56,7 @@ def publish_telemetry(node: ZigbeeNode, force_invalid: bool = False):
 
 
 def node_worker(node: ZigbeeNode):
+    time.sleep(2)
     while True:
         if node.active:
             if node.sleepy:
@@ -107,6 +108,9 @@ def force_sleep(node_id: str):
 
 def bootstrap():
     mqtt_client.username_pw_set(MQTT_USER, MQTT_PASSWORD)
+    ca_cert = os.getenv("MQTT_CA_CERT", "/certs/ca.crt")
+    if os.path.exists(ca_cert):
+        mqtt_client.tls_set(ca_certs=ca_cert)
     mqtt_client.will_set("zigbee2mqtt/bridge/state", "offline", qos=1, retain=True)
     mqtt_client.on_connect = on_connect
     mqtt_client.on_message = on_message

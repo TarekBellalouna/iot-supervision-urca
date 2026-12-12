@@ -26,7 +26,8 @@
   ]
 
   [integration.mqtt]
-    server="tcp://mosquitto:1883/"
+    server="ssl://mosquitto:8883/"
     json=true
     username="chirpstack"
     password="$MQTT_CHIRPSTACK_PASSWORD"
+    ca_cert="/certs/ca.crt"

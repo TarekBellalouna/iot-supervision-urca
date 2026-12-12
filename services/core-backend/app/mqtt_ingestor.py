@@ -107,6 +107,9 @@ class MqttIngestor:
 
     def start(self):
         self.client.username_pw_set(settings.MQTT_USER, settings.MQTT_PASSWORD)
+        ca_cert = os.getenv("MQTT_CA_CERT", "/certs/ca.crt")
+        if os.path.exists(ca_cert):
+            self.client.tls_set(ca_certs=ca_cert)
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_message
         self.client.reconnect_delay_set(min_delay=1, max_delay=10)

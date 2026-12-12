@@ -33,7 +33,7 @@ services:
       - iot-backend
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    build: ./infra/mosquitto
     restart: unless-stopped
     environment:
       MQTT_CHIRPSTACK_PASSWORD: ${MQTT_CHIRPSTACK_PASSWORD}
@@ -45,9 +45,10 @@ services:
       - ./infra/mosquitto/acl:/mosquitto/config/acl:ro
       - ./infra/mosquitto/entrypoint.sh:/entrypoint.sh:ro
       - mosquitto_data:/mosquitto/data
+      - mqtt_certs:/mosquitto/certs
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_pub -h localhost -u core_backend -P ${MQTT_BACKEND_PASSWORD} -t healthcheck -m ok || exit 1"]
+      test: ["CMD-SHELL", "mosquitto_pub -h mosquitto -p 8883 --cafile /mosquitto/certs/ca.crt -u core_backend -P ${MQTT_BACKEND_PASSWORD} -t healthcheck -m ok || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -62,11 +63,14 @@ services:
       INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
       INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/command/#"
       INTEGRATION__MQTT__AUTH__TYPE: generic
-      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mosquitto:1883
+      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: ssl://mosquitto:8883
       INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: chirpstack
       INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD: ${MQTT_CHIRPSTACK_PASSWORD}
+      INTEGRATION__MQTT__AUTH__GENERIC__CA_CERT: /certs/ca.crt
       BACKEND__TYPE: semtech_udp
       BACKEND__SEMTECH_UDP__UDP_BIND: 0.0.0.0:1700
+    volumes:
+      - mqtt_certs:/certs:ro
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -85,6 +89,7 @@ services:
       MQTT_CHIRPSTACK_PASSWORD: ${MQTT_CHIRPSTACK_PASSWORD}
     volumes:
       - ./infra/chirpstack:/etc/chirpstack:ro
+      - mqtt_certs:/certs:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -137,10 +142,13 @@ services:
     restart: unless-stopped
     environment:
       MQTT_HOST: mosquitto
-      MQTT_PORT: 1883
+      MQTT_PORT: 8883
       MQTT_USER: zigbee_coord
       MQTT_PASSWORD: ${MQTT_ZIGBEE_PASSWORD}
+      MQTT_CA_CERT: /certs/ca.crt
       CONTROL_PORT: 8092
+    volumes:
+      - mqtt_certs:/certs:ro
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -154,11 +162,14 @@ services:
       - NET_ADMIN
     environment:
       MQTT_HOST: mosquitto
-      MQTT_PORT: 1883
+      MQTT_PORT: 8883
       MQTT_USER: thread_bridge
       MQTT_PASSWORD: ${MQTT_THREAD_PASSWORD}
+      MQTT_CA_CERT: /certs/ca.crt
       IPV6_PREFIX: "fd00:db8:1::"
       CONTROL_PORT: 8093
+    volumes:
+      - mqtt_certs:/certs:ro
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -175,15 +186,17 @@ services:
     environment:
       DATABASE_URL: postgresql://iot_user:${IOT_DB_PASSWORD}@postgres:5432/iot_platform
       MQTT_HOST: mosquitto
-      MQTT_PORT: 1883
+      MQTT_PORT: 8883
       MQTT_USER: core_backend
       MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD}
+      MQTT_CA_CERT: /certs/ca.crt
       CHIRPSTACK_SERVER: chirpstack:8080
       CHIRPSTACK_API_SECRET: ${CHIRPSTACK_API_SECRET}
       SHARED_DIR: /shared
       THREAD_IPV6_PREFIX: "fd00:db8:1::"
     volumes:
       - shared_provisioning:/shared:ro
+      - mqtt_certs:/certs:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -212,6 +225,7 @@ volumes:
   redis_data:
   mosquitto_data:
   shared_provisioning:
+  mqtt_certs:
 
 networks:
   iot-backend:

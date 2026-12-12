@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app import routes
-from app.models import Base, NodeDB, SessionLocal, engine
+from app.models import Base, NodeDB, QueryRecordDB, SessionLocal, engine
 from app.mqtt_ingestor import ingestor
 from app.query_engine import query_engine
 
@@ -37,8 +37,20 @@ async def health_monitor_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Création des tables PostgreSQL au démarrage
+    # 1. Création des tables PostgreSQL AVANT toute requête SQL
     Base.metadata.create_all(bind=engine)
+
+    # 2. Nettoyage des interrogations interrompues lors d'un redémarrage précédent
+    db_init = SessionLocal()
+    try:
+        stale = db_init.query(QueryRecordDB).filter(QueryRecordDB.status.in_(["sent", "pending"])).all()
+        for q in stale:
+            q.status = "expired"
+            q.detail = "Expirée suite au redémarrage du service"
+        if stale:
+            db_init.commit()
+    finally:
+        db_init.close()
 
     loop = asyncio.get_running_loop()
     routes.main_event_loop = loop
